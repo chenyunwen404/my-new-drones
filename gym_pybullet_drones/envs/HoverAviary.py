@@ -66,31 +66,28 @@ class HoverAviary(BaseRLAviary):
     ################################################################################
     
     def _computeReward(self):
-        """Computes the current reward value.
-
-        Returns
-        -------
-        float
-            The reward.
-
-        """
+        """仅基于高度 (Z) 和姿态 (Roll/Pitch) 计算奖励"""
         state = self._getDroneStateVector(0)
-        ret = max(0, 2 - np.linalg.norm(self.TARGET_POS-state[0:3])**4)
+        
+        # state[2] 是当前高度 Z。self.TARGET_POS[2] 是目标高度 (默认为 1.0)
+        z_error = abs(self.TARGET_POS[2] - state[2])
+        
+        # state[7] 和 state[8] 是 Roll(横滚) 和 Pitch(俯仰) 角
+        # 引入一个较小的惩罚项，鼓励无人机不要为了维持高度而剧烈摇晃
+        tilt_penalty = abs(state[7]) + abs(state[8])
+        
+        # 奖励计算：Z 轴越接近目标奖励越高，倾角越大奖励略微降低
+        ret = max(0, 2 - (z_error**4) - 0.2 * tilt_penalty)
         return ret
 
     ################################################################################
     
     def _computeTerminated(self):
-        """Computes the current done value.
-
-        Returns
-        -------
-        bool
-            Whether the current episode is done.
-
-        """
+        """仅判断 Z 轴是否达到目标高度"""
         state = self._getDroneStateVector(0)
-        if np.linalg.norm(self.TARGET_POS-state[0:3]) < .0001:
+        
+        # 如果当前高度与目标高度差距极小，视为成功
+        if abs(self.TARGET_POS[2] - state[2]) < .0001:
             return True
         else:
             return False
@@ -98,19 +95,15 @@ class HoverAviary(BaseRLAviary):
     ################################################################################
     
     def _computeTruncated(self):
-        """Computes the current truncated value.
-
-        Returns
-        -------
-        bool
-            Whether the current episode timed out.
-
-        """
+        """移除 X 和 Y 的越界判定，允许水平漂移"""
         state = self._getDroneStateVector(0)
-        if (abs(state[0]) > 1.5 or abs(state[1]) > 1.5 or state[2] > 2.0 # Truncate when the drone is too far away
-             or abs(state[7]) > .4 or abs(state[8]) > .4 # Truncate when the drone is too tilted
+        
+        # 仅当高度过高 (Z > 2.0)、坠地 (Z < 0.05) 或倾角过大时截断回合
+        if (state[2] > 2.0 or state[2] < 0.05 
+             or abs(state[7]) > .4 or abs(state[8]) > .4 
         ):
             return True
+            
         if self.step_counter/self.PYB_FREQ > self.EPISODE_LEN_SEC:
             return True
         else:

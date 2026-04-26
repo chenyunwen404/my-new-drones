@@ -255,13 +255,12 @@ class BaseRLAviary(BaseAviary):
                               shape=(self.NUM_DRONES, self.IMG_RES[1], self.IMG_RES[0], 4), dtype=np.uint8)
         elif self.OBS_TYPE == ObservationType.KIN:
             ############################################################
-            #### OBS SPACE OF SIZE 12
-            #### Observation vector ### X        Y        Z       Q1   Q2   Q3   Q4   R       P       Y       VX       VY       VZ       WX       WY       WZ
+            #### OBS SPACE OF SIZE 8 (No X, Y, VX, VY)
             lo = -np.inf
             hi = np.inf
-            obs_lower_bound = np.array([[lo,lo,0, lo,lo,lo,lo,lo,lo,lo,lo,lo] for i in range(self.NUM_DRONES)])
-            obs_upper_bound = np.array([[hi,hi,hi,hi,hi,hi,hi,hi,hi,hi,hi,hi] for i in range(self.NUM_DRONES)])
-            #### Add action buffer to observation space ################
+            # 分别对应: Z下界为0, R, P, Y, VZ, WX, WY, WZ 下界为 -inf
+            obs_lower_bound = np.array([[0, lo,lo,lo, lo, lo,lo,lo] for i in range(self.NUM_DRONES)])
+            obs_upper_bound = np.array([[hi, hi,hi,hi, hi, hi,hi,hi] for i in range(self.NUM_DRONES)])
             act_lo = -1
             act_hi = +1
             for i in range(self.ACTION_BUFFER_SIZE):
@@ -306,13 +305,13 @@ class BaseRLAviary(BaseAviary):
             return np.array([self.rgb[i] for i in range(self.NUM_DRONES)]).astype('float32')
         elif self.OBS_TYPE == ObservationType.KIN:
             ############################################################
-            #### OBS SPACE OF SIZE 12
-            obs_12 = np.zeros((self.NUM_DRONES,12))
+            #### OBS SPACE OF SIZE 8 (No X, Y, VX, VY)
+            obs_8 = np.zeros((self.NUM_DRONES,8))
             for i in range(self.NUM_DRONES):
-                #obs = self._clipAndNormalizeState(self._getDroneStateVector(i))
                 obs = self._getDroneStateVector(i)
-                obs_12[i, :] = np.hstack([obs[0:3], obs[7:10], obs[10:13], obs[13:16]]).reshape(12,)
-            ret = np.array([obs_12[i, :] for i in range(self.NUM_DRONES)]).astype('float32')
+                # 仅保留 Z(obs[2:3]), RPY(obs[7:10]), VZ(obs[12:13]), WXYZ(obs[13:16])
+                obs_8[i, :] = np.hstack([obs[2:3], obs[7:10], obs[12:13], obs[13:16]]).reshape(8,)
+            ret = np.array([obs_8[i, :] for i in range(self.NUM_DRONES)]).astype('float32')
             #### Add action buffer to observation #######################
             for i in range(self.ACTION_BUFFER_SIZE):
                 ret = np.hstack([ret, np.array([self.action_buffer[i][j, :] for j in range(self.NUM_DRONES)])])
